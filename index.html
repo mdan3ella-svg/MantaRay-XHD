@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MANTA // Digital Twin Interface</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Roboto+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+    
+    <!-- This module handles .glb, HDRI, PBR materials, and camera controls -->
+    <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.3.0/model-viewer.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Rajdhani', 'sans-serif'],
+                        mono: ['Roboto Mono', 'monospace'],
+                    },
+                    colors: {
+                        manta: {
+                            dark: '#0B0F19',
+                            panel: '#111827',
+                            border: '#1F2937',
+                            accent: '#00F0FF',
+                            text: '#9CA3AF'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0B0F19;
+            color: #E5E7EB;
+            background-image: 
+                linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+            background-size: 30px 30px;
+        }
+        
+        /* Custom Scrollbar for a technical feel */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0B0F19; }
+        ::-webkit-scrollbar-thumb { background: #1F2937; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #00F0FF; }
+
+        /* Glowing border effects for panels */
+        .tech-panel {
+            background: rgba(17, 24, 39, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid #1F2937;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+            position: relative;
+        }
+        
+        .tech-panel::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0;
+            width: 20px; height: 1px;
+            background: #00F0FF;
+        }
+
+        /* Accordion styling overrides */
+        details > summary {
+            list-style: none;
+        }
+        details > summary::-webkit-details-marker {
+            display: none;
+        }
+        
+        /* 3D Viewer constraints */
+        model-viewer {
+            width: 100%;
+            height: 100%;
+            min-height: 400px;
+            background-color: transparent;
+            --poster-color: transparent;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans selection:bg-manta-accent selection:text-black antialiased p-2 sm:p-6 lg:p-8">
+
+    <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 border-b border-manta-border pb-4">
+        <div>
+            <h1 class="text-4xl font-bold tracking-wider flex items-center gap-3 text-white">
+                <span class="text-manta-accent">///</span> MANTA
+            </h1>
+            <p class="font-mono text-xs sm:text-sm text-manta-text mt-1 uppercase tracking-widest">Low-Observable Orbital Interceptor // Digital Twin Interface</p>
+        </div>
+        <div class="mt-4 sm:mt-0 flex items-center gap-4 font-mono text-sm">
+            <div class="flex items-center gap-2">
+                <div class="w-2 h-2 rounded-full bg-manta-accent animate-pulse"></div>
+                <span class="text-manta-accent">DATALINK SECURE</span>
+            </div>
+            <div class="text-manta-text border-l border-manta-border pl-4">
+                SYS_VER: 2.4.1
+            </div>
+        </div>
+    </header>
+
+    <main class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        
+        <!-- Left/Center Column: 3D Viewport (model-viewer) -->
+        <section class="lg:col-span-2 tech-panel rounded-lg overflow-hidden flex flex-col h-[500px] lg:h-[600px] relative">
+            <div class="bg-gray-900/50 px-4 py-2 border-b border-manta-border flex justify-between items-center z-20 relative">
+                <h2 class="font-mono text-sm text-gray-300 uppercase tracking-widest">3D Asset Viewport</h2>
+                <div class="flex gap-2">
+                    <button class="text-xs font-mono bg-manta-border hover:bg-manta-accent hover:text-black px-2 py-1 rounded transition-colors" onclick="resetCamera()">Reset Cam</button>
+                </div>
+            </div>
+            
+            <!-- Viewport Controls Overlay -->
+            <div class="absolute top-14 left-4 z-20 bg-black/70 backdrop-blur border border-manta-border rounded p-3 w-48 font-mono text-xs flex flex-col gap-3">
+                <div class="text-manta-accent border-b border-manta-border/50 pb-1 mb-1">OPTICS CONTROLS</div>
+                
+                <div>
+                    <label class="flex justify-between text-manta-text mb-1">
+                        <span>EXPOSURE</span>
+                        <span id="exp-val">1.0</span>
+                    </label>
+                    <input type="range" id="ctrl-exposure" min="0.1" max="3" step="0.1" value="1.0" class="w-full accent-manta-accent">
+                </div>
+                
+                <div>
+                    <label class="flex justify-between text-manta-text mb-1">
+                        <span>SHADOWS</span>
+                        <span id="shadow-val">1.5</span>
+                    </label>
+                    <input type="range" id="ctrl-shadow" min="0" max="4" step="0.1" value="1.5" class="w-full accent-manta-accent">
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 mt-1">
+                    <button id="btn-xray" class="bg-gray-800 hover:bg-gray-700 border border-manta-border text-white py-1 rounded transition-colors">X-RAY</button>
+                    <button id="btn-spin" class="bg-manta-accent/20 border border-manta-accent text-manta-accent py-1 rounded transition-colors">SPIN</button>
+                </div>
+            </div>
+
+            <div class="flex-grow relative cursor-move z-10">
+                <!-- 
+                  INSTRUCTIONS FOR USER: 
+                  Place your .glb file in the same folder as this HTML file and name it 'mantaray-XHD.glb'.
+                  You can also add an HDRI file and point 'environment-image' to it for realistic PBR lighting.
+                -->
+                <model-viewer 
+                    id="manta-viewer"
+                    src="mantaray-XHD.glb" 
+                    poster="iso-render.jpg" 
+                    alt="MANTA 3D Model"
+                    environment-image="neutral" 
+                    auto-rotate 
+                    camera-controls 
+                    pan-axis="both"
+                    shadow-intensity="1.5"
+                    exposure="1.0"
+                    interaction-prompt="none"
+                    class="w-full h-full absolute inset-0">
+                    
+                    <!-- Fallback loading state / poster instructions -->
+                    <div slot="poster" class="w-full h-full bg-manta-dark relative flex items-center justify-center bg-cover bg-center" style="background-image: url('iso-render.jpg');">
+                        <div class="absolute inset-0 bg-black/60 flex flex-col items-center justify-center p-6 text-center">
+                            <svg class="w-12 h-12 text-manta-accent mb-4 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                            <p class="font-mono text-manta-accent">Awaiting .glb file</p>
+                            <p class="text-sm text-gray-400 mt-2 max-w-md">Place your 3D model named <code>mantaray-XHD.glb</code> in the root directory to activate the interactive viewport. Currently displaying static render fallback.</p>
+                        </div>
+                    </div>
+                </model-viewer>
+                
+                <!-- Overlay UI elements -->
+                <div class="absolute bottom-4 left-4 pointer-events-none z-20 flex flex-col gap-2">
+                    <div id="xray-indicator" class="hidden font-mono text-xs text-red-400 bg-red-900/50 px-2 py-1 rounded backdrop-blur border border-red-500/50 animate-pulse w-max">
+                        DIAGNOSTIC X-RAY ACTIVE
+                    </div>
+                    <div class="font-mono text-xs text-manta-accent bg-black/50 px-2 py-1 rounded backdrop-blur border border-manta-accent/30 w-max">
+                        X, Y, Z A-AXIS ACTIVE
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right Column: Quick Stats & High-Res Render -->
+        <section class="flex flex-col gap-6">
+            <!-- High Res Reference Render -->
+            <div class="tech-panel rounded-lg p-2 h-64 relative overflow-hidden group">
+                <div class="absolute inset-0 bg-black/40 z-10 transition-opacity group-hover:opacity-0"></div>
+                <img src="iso-render.jpg" alt="Manta Isometric Render" class="w-full h-full object-cover rounded border border-manta-border transition-transform duration-700 group-hover:scale-105" onerror="this.src='https://placehold.co/600x400/111827/9CA3AF?text=iso-render.jpg+Missing'">
+                <div class="absolute top-4 left-4 z-20">
+                    <span class="bg-black/70 backdrop-blur text-white font-mono text-xs px-2 py-1 rounded border border-manta-border">HULL_RENDER_01</span>
+                </div>
+            </div>
+
+            <!-- Quick At-A-Glance Stats -->
+            <div class="tech-panel rounded-lg p-5 flex-grow">
+                <h3 class="font-bold text-xl mb-4 border-b border-manta-border pb-2">PRIMARY DATA</h3>
+                <ul class="space-y-4 font-mono text-sm">
+                    <li class="flex justify-between items-center">
+                        <span class="text-manta-text">CLASS</span>
+                        <span class="text-white text-right">Low-Observable<br>Orbital Interceptor</span>
+                    </li>
+                    <li class="flex justify-between items-center">
+                        <span class="text-manta-text">CREW</span>
+                        <span class="text-white">1 Pilot + 1 Systems Officer</span>
+                    </li>
+                    <li class="flex justify-between items-center">
+                        <span class="text-manta-text">LENGTH</span>
+                        <span class="text-white text-manta-accent">18.5 meters</span>
+                    </li>
+                    <li class="flex justify-between items-center">
+                        <span class="text-manta-text">WINGSPAN</span>
+                        <span class="text-white text-manta-accent">14.2 meters</span>
+                    </li>
+                    <li class="flex justify-between items-center">
+                        <span class="text-manta-text">HEIGHT</span>
+                        <span class="text-white text-manta-accent">4.8 meters</span>
+                    </li>
+                    <li class="flex justify-between items-center">
+                        <span class="text-manta-text">VTOL CAPABLE</span>
+                        <span class="text-white flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-green-500"></span> YES
+                        </span>
+                    </li>
+                </ul>
+            </div>
+        </section>
+    </main>
+
+    <section class="tech-panel rounded-lg p-1 sm:p-4 mb-8">
+        <div class="flex justify-between items-end mb-4 px-2 pt-2">
+            <div>
+                <h2 class="text-2xl font-bold tracking-wide">ENGINEERING SCHEMATICS</h2>
+                <p class="font-mono text-sm text-manta-text">Cross-section & Blueprint Overviews</p>
+            </div>
+            <div class="font-mono text-xs text-manta-text border border-manta-border px-2 py-1 rounded">
+                SCALE: 1:100
+            </div>
+        </div>
+        <div class="bg-black/50 rounded-lg overflow-hidden border border-manta-border relative">
+            <img src="MANTA 1.jpg" alt="Manta Technical Blueprint" class="w-full h-auto object-contain max-h-[800px]" onerror="this.src='https://placehold.co/1200x600/111827/9CA3AF?text=MANTA+1.jpg+Missing'">
+            
+            <!-- Scanline overlay effect for blueprint -->
+            <div class="absolute inset-0 pointer-events-none opacity-10 bg-[linear-gradient(transparent_50%,rgba(0,0,0,1)_50%)] bg-[length:100%_4px]"></div>
+        </div>
+    </section>
+
+    <section class="mb-12">
+        <h2 class="text-2xl font-bold tracking-wide mb-6 flex items-center gap-3">
+            <svg class="w-6 h-6 text-manta-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+            TECHNICAL SPECIFICATIONS & MATERIALS
+        </h2>
+
+        <div class="space-y-4 font-mono">
+            
+            <!-- Structural & Hull Specs -->
+            <details class="tech-panel rounded-lg group" open>
+                <summary class="flex justify-between items-center font-medium cursor-pointer list-none p-5 hover:bg-white/5 transition-colors">
+                    <span class="text-lg text-white">01. HULL & STRUCTURAL INTEGRITY</span>
+                    <span class="transition group-open:rotate-180">
+                        <svg fill="none" height="24" shape-rendering="geometricPrecision" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 24 24" width="24"><path d="M6 9l6 6 6-6"></path></svg>
+                    </span>
+                </summary>
+                <div class="p-5 pt-0 text-manta-text text-sm leading-relaxed border-t border-manta-border/50 mt-2 pt-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <h4 class="text-white mb-2 font-bold flex items-center gap-2"><span class="text-manta-accent">::</span> Configuration</h4>
+                            <p>Lifting-body delta wing architecture engineered for hyper-maneuverability in both exo-atmospheric and in-atmosphere theaters. Smooth, continuous surfaces eliminate radar trap zones.</p>
+                        </div>
+                        <div>
+                            <h4 class="text-white mb-2 font-bold flex items-center gap-2"><span class="text-manta-accent">::</span> Outer Shell Materials</h4>
+                            <p>Constructed primarily from <strong>Radar-Absorbent Composite Plating</strong>. Embedded meta-materials dissipate multi-band radar frequencies while maintaining high tensile strength and kinetic resistance against micrometeoroid impacts.</p>
+                        </div>
+                        <div>
+                            <h4 class="text-white mb-2 font-bold flex items-center gap-2"><span class="text-manta-accent">::</span> Thermal Protection (TPS)</h4>
+                            <p>Ventral and leading-edge surfaces utilize ablative ceramic-matrix composite (CMC) tiles, permitting unshielded atmospheric reentry at Mach 15+ without structural degradation.</p>
+                        </div>
+                    </div>
+                </div>
+            </details>
+
+            <!-- Propulsion Systems -->
+            <details class="tech-panel rounded-lg group">
+                <summary class="flex justify-between items-center font-medium cursor-pointer list-none p-5 hover:bg-white/5 transition-colors">
+                    <span class="text-lg text-white">02. PROPULSION & POWER</span>
+                    <span class="transition group-open:rotate-180">
+                        <svg fill="none" height="24" shape-rendering="geometricPrecision" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 24 24" width="24"><path d="M6 9l6 6 6-6"></path></svg>
+                    </span>
+                </summary>
+                <div class="p-5 pt-0 text-manta-text text-sm leading-relaxed border-t border-manta-border/50 mt-2 pt-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <h4 class="text-white mb-2 font-bold flex items-center gap-2"><span class="text-manta-accent">::</span> Primary Propulsion</h4>
+                            <p>Powered by <strong>Twin Internal-Mount Ion Thrusters</strong>. The exhaust systems are heavily shielded to minimize thermal and electromagnetic signatures, critical for low-observable profiles during orbital insertion.</p>
+                        </div>
+                        <div>
+                            <h4 class="text-white mb-2 font-bold flex items-center gap-2"><span class="text-manta-accent">::</span> Secondary / VTOL Systems</h4>
+                            <p>Equipped with <strong>Vector-Thrust Maneuvering Nozzles</strong> located ventrally. These provide vertical take-off and landing (VTOL) capabilities and rapid attitude adjustment in zero-G combat scenarios.</p>
+                        </div>
+                        <div>
+                            <h4 class="text-white mb-2 font-bold flex items-center gap-2"><span class="text-manta-accent">::</span> Intake Systems</h4>
+                            <p>Dorsal-mounted atmospheric intakes designed with internal IR (Infrared) suppression baffles. These cool the thrust exhaust and mask heat blooms from orbital sensor arrays.</p>
+                        </div>
+                    </div>
+                </div>
+            </details>
+
+            <!-- Cockpit & Avionics -->
+            <details class="tech-panel rounded-lg group">
+                <summary class="flex justify-between items-center font-medium cursor-pointer list-none p-5 hover:bg-white/5 transition-colors">
+                    <span class="text-lg text-white">03. AVIONICS, SENSORS & COCKPIT</span>
+                    <span class="transition group-open:rotate-180">
+                        <svg fill="none" height="24" shape-rendering="geometricPrecision" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 24 24" width="24"><path d="M6 9l6 6 6-6"></path></svg>
+                    </span>
+                </summary>
+                <div class="p-5 pt-0 text-manta-text text-sm leading-relaxed border-t border-manta-border/50 mt-2 pt-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <h4 class="text-white mb-2 font-bold flex items-center gap-2"><span class="text-manta-accent">::</span> Canopy Construction</h4>
+                            <p><strong>Reinforced Panoramic Glass</strong> with integrated transparent aluminum layers. Provides exceptional structural integrity against ballistic trauma while offering maximum visibility.</p>
+                        </div>
+                        <div>
+                            <h4 class="text-white mb-2 font-bold flex items-center gap-2"><span class="text-manta-accent">::</span> HUD Integration</h4>
+                            <p>The entire canopy serves as an edge-to-edge AR interface (Heads-Up Display). Telemetry, threat assessment, and flight paths are projected directly onto the reinforced glass via embedded micro-optics.</p>
+                        </div>
+                        <div>
+                            <h4 class="text-white mb-2 font-bold flex items-center gap-2"><span class="text-manta-accent">::</span> Crew Accommodations</h4>
+                            <p>Tandem seating configuration for 1 Pilot and 1 Systems Officer/Passenger. Seats feature high-G inertial dampening and integrated life-support umbilical connections.</p>
+                        </div>
+                    </div>
+                </div>
+            </details>
+
+            <!-- Armament & Payload -->
+            <details class="tech-panel rounded-lg group">
+                <summary class="flex justify-between items-center font-medium cursor-pointer list-none p-5 hover:bg-white/5 transition-colors">
+                    <span class="text-lg text-white">04. PAYLOAD & ARMAMENTS</span>
+                    <span class="transition group-open:rotate-180">
+                        <svg fill="none" height="24" shape-rendering="geometricPrecision" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 24 24" width="24"><path d="M6 9l6 6 6-6"></path></svg>
+                    </span>
+                </summary>
+                <div class="p-5 pt-0 text-manta-text text-sm leading-relaxed border-t border-manta-border/50 mt-2 pt-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <h4 class="text-white mb-2 font-bold flex items-center gap-2"><span class="text-manta-accent">::</span> Weapon Bays</h4>
+                            <p>Features <strong>Retractable Weapon Bays</strong> that mount flush with the hull geometry when closed. This preserves the low-observable cross-section until the moment of ordnance deployment.</p>
+                        </div>
+                        <div>
+                            <h4 class="text-white mb-2 font-bold flex items-center gap-2"><span class="text-manta-accent">::</span> Payload Modularity</h4>
+                            <p>The internal bays are modular, capable of housing kinetic penetrators, smart-ordinance, or secondary electronic warfare (EW) reconnaissance pods depending on mission parameters.</p>
+                        </div>
+                    </div>
+                </div>
+            </details>
+
+        </div>
+    </section>
+
+    <footer class="border-t border-manta-border mt-auto pt-6 pb-2 text-center text-manta-text font-mono text-xs">
+        <p>MANTA CONCEPTUAL DESIGN // DIGITAL TWIN FRAMEWORK v1.0</p>
+        <p class="mt-1 opacity-50">CONFIDENTIAL & PROPRIETARY</p>
+    </footer>
+
+    <!-- Viewport Interaction Scripts -->
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const viewer = document.getElementById('manta-viewer');
+            const expSlider = document.getElementById('ctrl-exposure');
+            const shadowSlider = document.getElementById('ctrl-shadow');
+            const expVal = document.getElementById('exp-val');
+            const shadowVal = document.getElementById('shadow-val');
+            const btnXray = document.getElementById('btn-xray');
+            const btnSpin = document.getElementById('btn-spin');
+            const xrayIndicator = document.getElementById('xray-indicator');
+
+            // Lighting Controls
+            expSlider.addEventListener('input', (e) => {
+                viewer.exposure = e.target.value;
+                expVal.textContent = parseFloat(e.target.value).toFixed(1);
+            });
+
+            shadowSlider.addEventListener('input', (e) => {
+                viewer.shadowIntensity = e.target.value;
+                shadowVal.textContent = parseFloat(e.target.value).toFixed(1);
+            });
+
+            // Toggle Rotation
+            btnSpin.addEventListener('click', () => {
+                viewer.autoRotate = !viewer.autoRotate;
+                if (viewer.autoRotate) {
+                    btnSpin.classList.replace('bg-gray-800', 'bg-manta-accent/20');
+                    btnSpin.classList.replace('border-manta-border', 'border-manta-accent');
+                    btnSpin.classList.replace('text-white', 'text-manta-accent');
+                } else {
+                    btnSpin.classList.replace('bg-manta-accent/20', 'bg-gray-800');
+                    btnSpin.classList.replace('border-manta-accent', 'border-manta-border');
+                    btnSpin.classList.replace('text-manta-accent', 'text-white');
+                }
+            });
+
+            // Reset Camera
+            window.resetCamera = () => {
+                viewer.cameraOrbit = "auto auto auto";
+                viewer.cameraTarget = "auto auto auto";
+                viewer.fieldOfView = "auto";
+            };
+
+            // X-Ray Mode (Material Manipulation)
+            let isXrayMode = false;
+            btnXray.addEventListener('click', () => {
+                if (!viewer.model) return;
+                const materials = viewer.model.materials;
+                isXrayMode = !isXrayMode;
+
+                // Update UI State
+                if (isXrayMode) {
+                    btnXray.classList.replace('bg-gray-800', 'bg-manta-accent/20');
+                    btnXray.classList.replace('border-manta-border', 'border-manta-accent');
+                    btnXray.classList.replace('text-white', 'text-manta-accent');
+                    xrayIndicator.classList.remove('hidden');
+                } else {
+                    btnXray.classList.replace('bg-manta-accent/20', 'bg-gray-800');
+                    btnXray.classList.replace('border-manta-accent', 'border-manta-border');
+                    btnXray.classList.replace('text-manta-accent', 'text-white');
+                    xrayIndicator.classList.add('hidden');
+                }
+
+                // Inject holographic PBR modifications
+                for (let mat of materials) {
+                    if (isXrayMode) {
+                        // Backup original material state
+                        if (!mat.userData) mat.userData = {};
+                        if (!mat.userData.backedUp) {
+                            mat.userData.baseColor = [...mat.pbrMetallicRoughness.baseColorFactor];
+                            mat.userData.alphaMode = mat.alphaMode;
+                            mat.userData.roughness = mat.pbrMetallicRoughness.roughnessFactor;
+                            mat.userData.metallic = mat.pbrMetallicRoughness.metallicFactor;
+                            mat.userData.emissive = [...mat.emissiveFactor];
+                            mat.userData.backedUp = true;
+                        }
+
+                        // Apply X-Ray Look (Cyan, Transparent, glowing edge simulation)
+                        mat.setAlphaMode('BLEND');
+                        mat.pbrMetallicRoughness.setBaseColorFactor([0.0, 0.94, 1.0, 0.15]); // Translucent cyan
+                        mat.pbrMetallicRoughness.setRoughnessFactor(0.0);
+                        mat.pbrMetallicRoughness.setMetallicFactor(1.0);
+                        mat.setEmissiveFactor([0.0, 0.2, 0.4]); 
+                    } else {
+                        // Revert to original state
+                        if (mat.userData && mat.userData.backedUp) {
+                            mat.pbrMetallicRoughness.setBaseColorFactor(mat.userData.baseColor);
+                            mat.setAlphaMode(mat.userData.alphaMode);
+                            mat.pbrMetallicRoughness.setRoughnessFactor(mat.userData.roughness);
+                            mat.pbrMetallicRoughness.setMetallicFactor(mat.userData.metallic);
+                            mat.setEmissiveFactor(mat.userData.emissive);
+                        }
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>
